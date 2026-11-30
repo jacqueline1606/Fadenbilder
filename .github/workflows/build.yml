@@ -1,0 +1,65 @@
+name: APK bauen & veröffentlichen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          BASE=$(tr -d '[:space:]' < version.txt)
+          echo "name=${BASE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Signaturschlüssel aus Secrets (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: APK bauen
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "Fadenbilder-${{ steps.ver.outputs.name }}.apk"
+
+      - name: Release erstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: Fadenbilder ${{ steps.ver.outputs.name }}
+          body: |
+            ${{ github.event.head_commit.message }}
+
+            APK herunterladen und auf dem Handy öffnen. Updates installieren sich über die vorhandene App, Projekte bleiben erhalten.
+          files: Fadenbilder-${{ steps.ver.outputs.name }}.apk
+          make_latest: true

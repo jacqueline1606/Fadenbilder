@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fadenbilder</title>
+<style>
+/* VOICE: ruhige Werkstatt – präzise, handwerklich
+   IDEA: ein Nagelbrett mit schwarzem Faden auf weißem Grund
+   PICTURE: das runde Brett selbst – Zuschnitt, Vorschau, Fädel-Ansicht
+   COLOUR/TYPE: Papierweiß, Fadenschwarz, ein roter Markierfaden; Systemschrift
+   LAYOUT: eine Spalte, untere Navigation mit drei Bereichen */
+:root{--bg:#f5f2ec;--card:#fffdf9;--ink:#1a1713;--mute:#6d655a;--line:#e2dbcf;--acc:#c8102e;--accsoft:#f9e3e6;--ok:#2f6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#141210;--card:#1f1c18;--ink:#eee8de;--mute:#a49b8d;--line:#3a342c;--acc:#ff4d5e;--accsoft:#3a1c20}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{display:flex;align-items:baseline;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 14px) 18px 6px}
+header h1{font-size:22px;margin:0;letter-spacing:-.01em}
+header small{color:var(--mute);font-size:13px}
+main{padding:0 14px calc(96px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.card h2{font-size:17px;margin:0 0 10px}
+.hint{color:var(--mute);font-size:14px;margin:6px 0 0}
+.board{position:relative;width:100%;aspect-ratio:1;max-width:520px;margin:0 auto;touch-action:none}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:50%}
+.board.sq canvas{border-radius:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:14px;color:var(--mute)}
+input[type=number],input[type=text]{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:4px;min-height:44px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.sug{display:inline-block;margin-top:6px;font-size:13px;color:var(--acc);background:var(--accsoft);border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
+button,.btn{font:inherit;font-size:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.red{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wide{width:100%}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.stat{background:var(--bg);border-radius:10px;padding:8px 10px}.stat b{display:block;font-size:20px;white-space:nowrap}.stat span{font-size:13px;color:var(--mute)}
+.step{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:6px}
+.step .n{font-size:clamp(48px,16vw,84px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.step .to .n{color:var(--acc)}
+.step .lbl{font-size:13px;color:var(--mute)}
+.step .arrow{font-size:34px;color:var(--mute)}
+.next{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.next span{font-size:14px;padding:2px 9px;border-radius:99px;background:var(--bg);color:var(--mute);font-variant-numeric:tabular-nums}
+.ctrl{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:12px}
+.ctrl button{min-height:64px;font-size:19px;white-space:nowrap;padding:10px}
+#jumpBtn{flex:none}
+.toggle{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);min-height:44px}
+.toggle input{width:22px;height:22px;accent-color:var(--acc)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--mute);min-height:62px}
+nav button.on{color:var(--acc);font-weight:600}
+nav svg{width:24px;height:24px}
+.proj{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center}
+.proj img{width:72px;height:72px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+.proj h3{margin:0;font-size:16px}
+.proj .row{margin-top:8px;gap:6px}.proj .row button{padding:6px 10px;min-height:38px;font-size:14px}
+.empty{text-align:center;color:var(--mute);padding:28px 10px}
+#banner{display:none;background:var(--acc);color:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;align-items:center;gap:10px;justify-content:space-between}
+#banner button{background:#fff;color:var(--acc);border:0;font-weight:700}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw;z-index:9}
+#toast.on{opacity:1}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+#modal .card{width:100%;max-width:420px}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+details summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Fadenbilder</h1><small id="ver"></small></header>
+<main>
+<div id="banner"><span id="bannerTxt">Update verfügbar</span><button id="bannerBtn">Laden</button></div>
+
+<!-- ENTWERFEN -->
+<section class="view" id="v-design">
+  <div class="card">
+    <h2>1 · Bild wählen &amp; zuschneiden</h2>
+    <div class="board sq" id="cropBox"><canvas id="crop"></canvas></div>
+    <p class="hint">Ziehen zum Verschieben, mit zwei Fingern zoomen. Der Kreis ist dein Brett.</p>
+    <div class="row" style="margin-top:10px">
+      <label class="btn file pri" style="color:var(--bg);background:var(--ink)">Foto wählen<input type="file" id="pick" accept="image/*"></label>
+      <button id="reset">Zuschnitt zurücksetzen</button>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div><label for="zoom">Zoom</label><input type="range" id="zoom" min="1" max="4" step="0.01"></div>
+      <div><label for="con">Kontrast</label><input type="range" id="con" min="0.5" max="2.5" step="0.05"></div>
+      <div><label for="bri">Helligkeit</label><input type="range" id="bri" min="-0.4" max="0.4" step="0.02"></div>
+      <div><label for="gam">Tiefen betonen</label><input type="range" id="gam" min="0.6" max="1.8" step="0.05"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Brett &amp; Faden</h2>
+    <div class="grid">
+      <div><label for="d">Durchmesser (cm)</label><input type="number" id="d" min="10" max="150" step="1" inputmode="decimal"></div>
+      <div><label for="n">Anzahl Nägel</label><input type="number" id="n" min="60" max="600" step="1" inputmode="numeric"><button class="sug" id="sn"></button></div>
+      <div><label for="t">Fadendicke (mm)</label><input type="number" id="t" min="0.05" max="2" step="0.01" inputmode="decimal"><button class="sug" id="st"></button></div>
+      <div><label for="max">Max. Fäden</label><input type="number" id="max" min="200" max="15000" step="100" inputmode="numeric"><button class="sug" id="sm"></button></div>
+    </div>
+    <p class="hint" id="geo"></p>
+    <details><summary>Wie entstehen die Vorschläge?</summary>
+      <p class="hint">Nägel: ein Abstand von etwa 6 mm auf dem Umfang gibt feine Details, ohne dass der Faden zwischen den Nägeln durchrutscht. Faden: etwa Durchmesser ÷ 2500 – bei 50 cm also 0,2 mm, das ist normales Polyester-Nähgarn (Allesnäher). Dünneres Garn gibt weichere Grautöne, braucht aber mehr Fäden; dickeres (Häkelgarn 0,3–0,5 mm) wirkt kräftiger und gröber. Die Berechnung stoppt von selbst, wenn ein weiterer Faden das Bild nicht mehr verbessert.</p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>3 · Berechnen</h2>
+    <button class="red wide" id="go">Fadenbild berechnen</button>
+    <div class="bar" style="margin-top:12px"><i id="prog"></i></div>
+    <p class="hint" id="progTxt">Noch nicht berechnet.</p>
+    <div class="board" style="margin-top:12px"><canvas id="prev"></canvas></div>
+    <div class="stats" id="stats"></div>
+    <button class="pri wide" id="save" style="margin-top:12px" disabled>Speichern &amp; Fädeln starten</button>
+  </div>
+</section>
+
+<!-- FÄDELN -->
+<section class="view" id="v-thread">
+  <div id="thEmpty" class="card empty">Noch kein Projekt aktiv.<br>Berechne ein Bild unter „Entwerfen“ oder öffne eines unter „Projekte“.</div>
+  <div id="thMain">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><strong id="thName"></strong><span class="hint" id="thCount" style="margin:0"></span></div>
+      <div class="bar" style="margin-top:8px"><i id="thBar"></i></div>
+      <div class="step" style="margin-top:16px">
+        <div><div class="lbl">Faden liegt an</div><div class="n" id="from">–</div><div class="lbl" id="fromH"></div></div>
+        <div class="arrow">→</div>
+        <div class="to"><div class="lbl">spannen zu Nagel</div><div class="n" id="to">–</div><div class="lbl" id="toH"></div></div>
+      </div>
+      <div class="next" id="nextList"></div>
+      <div class="ctrl"><button id="back">◀ Zurück</button><button class="red" id="fwd">Weiter ▶</button></div>
+    </div>
+    <div class="card"><div class="board"><canvas id="th"></canvas></div>
+      <p class="hint">Nagel 1 ist oben (12 Uhr), gezählt wird im Uhrzeigersinn. Rot: der aktuelle Faden.</p></div>
+    <div class="card">
+      <label class="toggle"><input type="checkbox" id="speak"> Nächsten Nagel vorlesen</label>
+      <label class="toggle"><input type="checkbox" id="awake"> Bildschirm beim Fädeln anlassen</label>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="number" id="jump" placeholder="Schritt" inputmode="numeric" style="margin:0"><button id="jumpBtn">Springen</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- PROJEKTE -->
+<section class="view" id="v-proj">
+  <div id="projList"></div>
+  <div class="card">
+    <h2>Sicherung</h2>
+    <p class="hint" style="margin-top:0">Projekte liegen nur auf diesem Gerät. Exportiere sie ab und zu als Datei.</p>
+    <div class="row" style="margin-top:10px"><button id="exp">Alle exportieren</button><label class="btn file">Importieren<input type="file" id="imp" accept=".json,application/json"></label></div>
+  </div>
+  <div class="card">
+    <h2>App</h2>
+    <p class="hint" style="margin-top:0" id="verTxt"></p>
+    <button id="upd" style="margin-top:10px">Nach Updates suchen</button>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-v="design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5 9l14 6M7 18L17 6M3.5 13h17"/></svg>Entwerfen</button>
+  <button data-v="thread"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>Fädeln</button>
+  <button data-v="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Projekte</button>
+</nav>
+<div id="toast"></div>
+<div id="modal"><div class="card"><h2 id="mT"></h2><p class="hint" id="mP"></p><input type="text" id="mI" style="display:none"><div class="row" style="justify-content:flex-end;margin-top:14px"><button id="mNo">Abbrechen</button><button class="pri" id="mYes">OK</button></div></div></div>
+
+<script>
+{
+const REPO = 'jacqueline1606/Fadenbilder';
+const $ = s => document.querySelector(s);
+const A = window.Android || null;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); return false; } }
+};
+const fmt = (x, d = 0) => x.toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+
+let projects = LS.get('fb.projects', []);
+let activeId = LS.get('fb.active', null);
+const prefs = Object.assign({speak: false, awake: true, view: 'design'}, LS.get('fb.prefs', {}));
+const S = Object.assign({d: 50, n: 260, t: 0.2, max: 3900, con: 1.2, bri: 0, gam: 1, zoom: 1, ox: 0, oy: 0}, LS.get('fb.settings', {}));
+const saveS = () => LS.set('fb.settings', S);
+const saveP = () => LS.set('fb.projects', projects);
+const savePrefs = () => LS.set('fb.prefs', prefs);
+
+/* ---------- Toast & Dialog ---------- */
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600); }
+function dialog(title, text, input) {
+  return new Promise(res => {
+    $('#mT').textContent = title; $('#mP').textContent = text || '';
+    const i = $('#mI'); i.style.display = input != null ? 'block' : 'none'; i.value = input || '';
+    $('#modal').style.display = 'flex'; if (input != null) setTimeout(() => i.focus(), 50);
+    const done = v => { $('#modal').style.display = 'none'; $('#mYes').onclick = $('#mNo').onclick = null; res(v); };
+    $('#mYes').onclick = () => done(input != null ? i.value : true);
+    $('#mNo').onclick = () => done(null);
+  });
+}
+
+/* ---------- Plattform (Android-Brücke oder Browser) ---------- */
+function saveFile(name, mime, text) {
+  if (A && A.saveFile) { toast(A.saveFile(name, mime, text)); return; }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: mime})); a.download = name; a.click(); toast('Gespeichert: ' + name); }
+  catch (e) { toast('Speichern nicht möglich'); }
+}
+function speak(t) {
+  if (!prefs.speak) return;
+  if (A && A.speak) { A.speak(t); return; }
+  try { const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+}
+let wl = null;
+async function awake(on) {
+  if (A && A.keepScreenOn) { A.keepScreenOn(!!on); return; }
+  try { if (on && !wl && navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); if (!on && wl) { wl.release(); wl = null; } } catch (e) {}
+}
+function openUrl(u) { if (A && A.openUrl) A.openUrl(u); else { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.click(); } }
+const verCode = A && A.getVersionCode ? +A.getVersionCode() : 0;
+const verName = A && A.getVersionName ? A.getVersionName() : 'Web';
+$('#ver').textContent = 'v' + verName;
+$('#verTxt').textContent = 'Version ' + verName + (verCode ? ' (Build ' + verCode + ')' : '') + '. Neue Versionen kommen über GitHub-Releases.';
+
+/* ---------- Navigation ---------- */
+function show(v) {
+  prefs.view = v; savePrefs();
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  awake(v === 'thread' && prefs.awake && !!active());
+  if (v === 'thread') renderThread();
+  if (v === 'proj') renderProjects();
+  if (v === 'design') { sizeCanvas($('#crop')); drawCrop(); }
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(200, Math.round(r.width * dpr));
+  if (c.width !== w) { c.width = w; c.height = w; }
+  return w;
+}
+
+/* ---------- Bild & Zuschnitt ---------- */
+let img = null;
+const cropC = $('#crop');
+function place(size) {
+  const base = size / Math.min(img.width, img.height), sc = base * S.zoom;
+  return {sc, x: size / 2 - img.width * sc / 2 + S.ox * size, y: size / 2 - img.height * sc / 2 + S.oy * size};
+}
+function tone(l) { // l: 0..1 Helligkeit -> Dunkelheit 0..1
+  let v = (l - 0.5) * S.con + 0.5 + S.bri; v = v < 0 ? 0 : v > 1 ? 1 : v;
+  return Math.pow(1 - v, 1 / S.gam);
+}
+function renderGray(size) { // liefert Dunkelheit als Float32Array (Kreis)
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d', {willReadFrequently: true});
+  x.fillStyle = '#fff'; x.fillRect(0, 0, size, size);
+  if (img) { const p = place(size); x.imageSmoothingQuality = 'high'; x.drawImage(img, p.x, p.y, img.width * p.sc, img.height * p.sc); }
+  const d = x.getImageData(0, 0, size, size).data, out = new Float32Array(size * size), r = size / 2;
+  for (let y = 0; y < size; y++) for (let i = 0; i < size; i++) {
+    const k = y * size + i, dx = i + .5 - r, dy = y + .5 - r;
+    if (dx * dx + dy * dy > r * r) continue;
+    out[k] = tone((0.299 * d[k * 4] + 0.587 * d[k * 4 + 1] + 0.114 * d[k * 4 + 2]) / 255);
+  }
+  return out;
+}
+function drawCrop() {
+  const size = sizeCanvas(cropC), x = cropC.getContext('2d');
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  x.fillStyle = dark ? '#2a2620' : '#e9e4da'; x.fillRect(0, 0, size, size);
+  if (!img) {
+    x.fillStyle = dark ? '#a49b8d' : '#6d655a'; x.font = `${size / 20}px system-ui`; x.textAlign = 'center';
+    x.fillText('Wähle ein Foto', size / 2, size / 2);
+  } else {
+    const p = place(size); x.globalAlpha = .35; x.drawImage(img, p.x, p.y, img.width * p.sc, img.height * p.sc); x.globalAlpha = 1;
+    const g = renderGray(size), id = x.getImageData(0, 0, size, size), d = id.data, r = size / 2;
+    for (let k = 0; k < g.length; k++) {
+      const yy = (k / size) | 0, xx = k % size, dx = xx + .5 - r, dy = yy + .5 - r;
+      if (dx * dx + dy * dy > r * r) continue;
+      const v = 255 * (1 - g[k]); d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = v; d[k * 4 + 3] = 255;
+    }
+    x.putImageData(id, 0, 0);
+  }
+  x.strokeStyle = '#c8102e'; x.lineWidth = Math.max(2, size / 200);
+  x.beginPath(); x.arc(size / 2, size / 2, size / 2 - x.lineWidth / 2, 0, Math.PI * 2); x.stroke();
+}
+let cropT;
+const redrawCrop = () => { clearTimeout(cropT); cropT = setTimeout(drawCrop, 16); };
+
+$('#pick').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const im = new Image();
+  im.onload = () => { // verkleinern für Tempo
+    const m = 1400, s = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    img = c; S.zoom = 1; S.ox = S.oy = 0; syncInputs(); saveS(); drawCrop(); URL.revokeObjectURL(im.src);
+  };
+  im.onerror = () => toast('Bild konnte nicht geladen werden');
+  im.src = URL.createObjectURL(f); e.target.value = '';
+};
+$('#reset').onclick = () => { S.zoom = 1; S.ox = S.oy = 0; syncInputs(); saveS(); drawCrop(); };
+
+const ptrs = new Map(); let pinch = null;
+cropC.addEventListener('pointerdown', e => { cropC.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY}); });
+cropC.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !img) return;
+  const w = cropC.getBoundingClientRect().width, prev = ptrs.get(e.pointerId);
+  if (ptrs.size === 1) { S.ox += (e.clientX - prev.x) / w; S.oy += (e.clientY - prev.y) / w; }
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) S.zoom = Math.min(4, Math.max(1, S.zoom * dist / pinch));
+    pinch = dist; $('#zoom').value = S.zoom;
+  }
+  redrawCrop();
+});
+const up = e => { ptrs.delete(e.pointerId); pinch = null; saveS(); };
+cropC.addEventListener('pointerup', up); cropC.addEventListener('pointercancel', up);
+cropC.addEventListener('wheel', e => { if (!img) return; e.preventDefault(); S.zoom = Math.min(4, Math.max(1, S.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $('#zoom').value = S.zoom; saveS(); redrawCrop(); }, {passive: false});
+
+['zoom', 'con', 'bri', 'gam'].forEach(k => $('#' + k).oninput = e => { S[k] = +e.target.value; saveS(); redrawCrop(); });
+
+/* ---------- Parameter & Vorschläge ---------- */
+function sugg() {
+  const D = S.d * 10;
+  const n = Math.max(120, Math.min(400, Math.round(Math.PI * D / 6 / 10) * 10));
+  const t = Math.max(0.1, Math.min(0.5, Math.round(D / 2500 / 0.05) * 0.05));
+  const max = Math.round(S.n * 15 / 100) * 100;
+  return {n, t: +t.toFixed(2), max};
+}
+function syncInputs() {
+  ['d', 'n', 't', 'max', 'zoom', 'con', 'bri', 'gam'].forEach(k => { $('#' + k).value = S[k]; });
+  const s = sugg();
+  $('#sn').textContent = 'Vorschlag: ' + s.n; $('#st').textContent = 'Vorschlag: ' + fmt(s.t, 2) + ' mm'; $('#sm').textContent = 'Vorschlag: ' + fmt(s.max);
+  const D = S.d * 10, chord = D * Math.sin(Math.PI / S.n);
+  $('#geo').textContent = `Umfang ${fmt(Math.PI * D / 10, 1)} cm · Nagelabstand ${fmt(chord, 1)} mm (von Mitte zu Mitte)`;
+}
+[['d', 10, 150], ['n', 60, 600], ['t', 0.05, 2], ['max', 200, 15000]].forEach(([k, lo, hi]) => {
+  $('#' + k).onchange = e => { let v = +e.target.value; if (!(v >= lo)) v = lo; if (v > hi) v = hi; if (k === 'n' || k === 'max') v = Math.round(v); S[k] = v; saveS(); syncInputs(); };
+});
+$('#sn').onclick = () => { S.n = sugg().n; saveS(); syncInputs(); };
+$('#st').onclick = () => { S.t = sugg().t; saveS(); syncInputs(); };
+$('#sm').onclick = () => { S.max = sugg().max; saveS(); syncInputs(); };
+
+/* ---------- Berechnung (gieriger Algorithmus) ---------- */
+function nailXY(n, r, c) { const a = []; for (let i = 0; i < n; i++) { const w = -Math.PI / 2 + 2 * Math.PI * i / n; a.push([c + r * Math.cos(w), c + r * Math.sin(w)]); } return a; }
+let result = null, busy = false;
+$('#go').onclick = async () => {
+  if (busy) { busy = false; return; }
+  if (!img) { toast('Bitte zuerst ein Foto wählen'); return; }
+  busy = true; $('#go').textContent = 'Abbrechen'; $('#save').disabled = true;
+  const N = 400, n = S.n, D = S.d * 10, alpha = Math.min(1, S.t / (D / N));
+  // Ziel in „Anzahl Fäden pro Pixel“: übereinanderliegende Fäden decken multiplikativ (1-α)^k
+  const R = renderGray(N), P = nailXY(n, N / 2 - 1, N / 2), lk = Math.log(1 - Math.min(alpha, .95));
+  for (let i = 0; i < R.length; i++) R[i] = Math.log(1 - Math.min(R[i], .97)) / lk;
+  const minSkip = Math.max(3, Math.round(n / 25)), used = new Uint8Array(n * n);
+  const mean = (a, b) => {
+    const [x0, y0] = P[a], [x1, y1] = P[b], dx = x1 - x0, dy = y1 - y0, L = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+    const sx = dx / L, sy = dy / L; let x = x0, y = y0, s = 0;
+    for (let i = 0; i <= L; i++) { s += R[(y | 0) * N + (x | 0)]; x += sx; y += sy; }
+    return s / (L + 1);
+  };
+  const apply = (a, b) => {
+    const [x0, y0] = P[a], [x1, y1] = P[b], dx = x1 - x0, dy = y1 - y0, L = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+    const sx = dx / L, sy = dy / L; let x = x0, y = y0;
+    for (let i = 0; i <= L; i++) { R[(y | 0) * N + (x | 0)] -= 1; x += sx; y += sy; }
+  };
+  const pc = $('#prev'), size = sizeCanvas(pc), px = pc.getContext('2d'), Q = nailXY(n, size / 2 - 1, size / 2);
+  px.fillStyle = '#fff'; px.fillRect(0, 0, size, size);
+  px.strokeStyle = '#000'; px.lineWidth = 1; px.globalAlpha = Math.min(1, S.t * size / D);
+  const seq = [0]; let cur = 0, t0 = performance.now(), last = 0;
+  while (busy && seq.length - 1 < S.max) {
+    let best = -1, bs = -1e9;
+    for (let j = 0; j < n; j++) {
+      const dd = Math.abs(j - cur), cd = Math.min(dd, n - dd);
+      if (cd < minSkip || used[cur * n + j]) continue;
+      const s = mean(cur, j); if (s > bs) { bs = s; best = j; }
+    }
+    if (best < 0 || bs < 0.3) break; // kein Faden verbessert das Bild mehr
+    apply(cur, best); used[cur * n + best] = used[best * n + cur] = 1;
+    px.beginPath(); px.moveTo(Q[cur][0], Q[cur][1]); px.lineTo(Q[best][0], Q[best][1]); px.stroke();
+    seq.push(best); cur = best;
+    if (performance.now() - t0 > 40) {
+      $('#prog').style.width = (100 * (seq.length - 1) / S.max) + '%';
+      $('#progTxt').textContent = `${fmt(seq.length - 1)} Fäden …`;
+      await new Promise(r => setTimeout(r)); t0 = performance.now();
+    }
+  }
+  px.globalAlpha = 1;
+  const stopped = !busy; busy = false; $('#go').textContent = 'Fadenbild berechnen'; $('#prog').style.width = '100%';
+  if (seq.length < 2) { $('#progTxt').textContent = 'Keine Fäden – Bild zu hell? Kontrast erhöhen.'; return; }
+  result = {d: S.d, n, t: S.t, seq};
+  $('#progTxt').textContent = (stopped ? 'Abgebrochen bei ' : 'Fertig: ') + fmt(seq.length - 1) + ' Fäden.';
+  $('#stats').innerHTML = statsHTML(result); $('#save').disabled = false;
+};
+function threadLen(p) { const P = nailXY(p.n, p.d * 5, 0); let s = 0; for (let i = 1; i < p.seq.length; i++) { const a = P[p.seq[i - 1]], b = P[p.seq[i]]; s += Math.hypot(a[0] - b[0], a[1] - b[1]); } return s / 1000; }
+function statsHTML(p) {
+  const m = threadLen(p), lines = p.seq.length - 1, h = lines * 8 / 3600;
+  return [[fmt(lines), 'Fäden (Verbindungen)'], [fmt(m * 1.1, 0) + ' m', 'Garn inkl. 10 % Reserve'], [fmt(p.n), 'Nägel'], ['≈ ' + fmt(h, 1) + ' h', 'Fädelzeit (8 s je Faden)']]
+    .map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+}
+$('#save').onclick = async () => {
+  if (!result) return;
+  const name = await dialog('Projekt speichern', 'Wie soll das Fadenbild heißen?', 'Fadenbild ' + new Date().toLocaleDateString('de-DE'));
+  if (name == null) return;
+  const c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage($('#prev'), 0, 0, 160, 160);
+  const p = Object.assign({id: Date.now().toString(36), name: name.trim() || 'Fadenbild', created: Date.now(), step: 0, thumb: c.toDataURL('image/jpeg', .7)}, result);
+  projects.unshift(p); activeId = p.id;
+  if (saveP()) { LS.set('fb.active', activeId); toast('Gespeichert'); show('thread'); }
+};
+
+/* ---------- Fädeln ---------- */
+const active = () => projects.find(p => p.id === activeId) || null;
+const clock = (i, n) => { const h = Math.round(i / n * 12) % 12; return 'bei ≈ ' + (h === 0 ? 12 : h) + ' Uhr'; };
+function renderThread() {
+  const p = active();
+  $('#thEmpty').style.display = p ? 'none' : 'block'; $('#thMain').style.display = p ? 'block' : 'none';
+  if (!p) return;
+  const total = p.seq.length - 1, k = Math.min(p.step, total), done = k >= total;
+  $('#thName').textContent = p.name;
+  $('#thCount').textContent = `Schritt ${fmt(Math.min(k + 1, total))} von ${fmt(total)}`;
+  $('#thBar').style.width = (100 * k / total) + '%';
+  $('#from').textContent = p.seq[k] + 1; $('#fromH').textContent = clock(p.seq[k], p.n);
+  $('#to').textContent = done ? '✓' : p.seq[k + 1] + 1; $('#toH').textContent = done ? 'Fertig – Faden verknoten!' : clock(p.seq[k + 1], p.n);
+  $('#nextList').innerHTML = done ? '' : '<span>danach:</span>' + p.seq.slice(k + 2, k + 8).map(v => `<span>${v + 1}</span>`).join('');
+  $('#back').disabled = k <= 0; $('#fwd').disabled = done;
+  $('#fwd').textContent = done ? 'Fertig' : 'Weiter ▶';
+  drawBoard(p, k);
+}
+function drawBoard(p, k) {
+  const c = $('#th'), size = sizeCanvas(c), x = c.getContext('2d'), pad = size * 0.07, r = size / 2 - pad, P = nailXY(p.n, r, size / 2);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, size, size);
+  x.strokeStyle = '#000'; x.lineWidth = 1; x.globalAlpha = Math.min(.9, Math.max(.22, p.t * size / (p.d * 10)));
+  x.beginPath(); for (let i = 1; i <= k; i++) { x.moveTo(P[p.seq[i - 1]][0], P[p.seq[i - 1]][1]); x.lineTo(P[p.seq[i]][0], P[p.seq[i]][1]); } x.stroke();
+  x.globalAlpha = 1;
+  x.fillStyle = '#888'; const nr = Math.max(1.2, size / 500);
+  for (const [a, b] of P) { x.beginPath(); x.arc(a, b, nr, 0, 7); x.fill(); }
+  x.fillStyle = '#555'; x.font = `${Math.round(size / 42)}px system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const lab = p.n > 200 ? 10 : 5;
+  for (let i = 0; i < p.n; i += lab) { const w = -Math.PI / 2 + 2 * Math.PI * i / p.n; x.fillText(i + 1, size / 2 + (r + pad * .55) * Math.cos(w), size / 2 + (r + pad * .55) * Math.sin(w)); }
+  const done = k >= p.seq.length - 1, a = P[p.seq[k]];
+  x.strokeStyle = '#c8102e'; x.fillStyle = '#c8102e'; x.lineWidth = Math.max(2, size / 220);
+  if (!done) { const b = P[p.seq[k + 1]]; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.beginPath(); x.arc(b[0], b[1], size / 70, 0, 7); x.fill(); }
+  x.beginPath(); x.arc(a[0], a[1], size / 70, 0, 7); x.stroke();
+}
+function go(d) {
+  const p = active(); if (!p) return;
+  const total = p.seq.length - 1; p.step = Math.max(0, Math.min(total, p.step + d)); saveP(); renderThread();
+  if (d > 0) speak(p.step >= total ? 'Fertig' : 'Nagel ' + (p.seq[p.step + 1] + 1));
+}
+$('#fwd').onclick = () => go(1); $('#back').onclick = () => go(-1);
+$('#jumpBtn').onclick = () => { const p = active(), v = +$('#jump').value; if (!p || !(v >= 1)) return; p.step = Math.min(p.seq.length - 1, Math.round(v) - 1); saveP(); renderThread(); $('#jump').value = ''; };
+document.addEventListener('keydown', e => { if (prefs.view !== 'thread' || e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); } if (e.key === 'ArrowLeft') go(-1); });
+$('#speak').checked = prefs.speak; $('#awake').checked = prefs.awake;
+$('#speak').onchange = e => { prefs.speak = e.target.checked; savePrefs(); if (prefs.speak) { const p = active(); if (p && p.step < p.seq.length - 1) speak('Nagel ' + (p.seq[p.step + 1] + 1)); } };
+$('#awake').onchange = e => { prefs.awake = e.target.checked; savePrefs(); awake(prefs.awake && !!active()); };
+
+/* ---------- Projekte ---------- */
+function renderProjects() {
+  const L = $('#projList');
+  if (!projects.length) { L.innerHTML = '<div class="card empty">Noch keine Projekte gespeichert.</div>'; return; }
+  L.innerHTML = projects.map(p => {
+    const tot = p.seq.length - 1;
+    return `<div class="card proj" data-id="${esc(p.id)}"><img alt="" src="${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb || '') ? p.thumb : ''}">
+      <div><h3>${esc(p.name)}${p.id === activeId ? ' · aktiv' : ''}</h3>
+      <div class="hint" style="margin:2px 0 0">Ø ${fmt(+p.d)} cm · ${fmt(+p.n)} Nägel · ${fmt(+p.t, 2)} mm · ${fmt(+p.step)}/${fmt(tot)} Schritte</div>
+      <div class="row"><button data-a="open" class="pri">Fädeln</button><button data-a="svg">Nagel-Vorlage</button><button data-a="txt">Schrittliste</button><button data-a="ren">Umbenennen</button><button data-a="del">Löschen</button></div></div></div>`;
+  }).join('');
+}
+$('#projList').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.closest('.proj').dataset.id, p = projects.find(q => q.id === id); if (!p) return;
+  const safe = p.name.replace(/[^\wäöüÄÖÜß-]+/g, '_');
+  if (b.dataset.a === 'open') { activeId = id; LS.set('fb.active', id); show('thread'); }
+  if (b.dataset.a === 'svg') saveFile(safe + '_Vorlage.svg', 'image/svg+xml', templateSVG(p));
+  if (b.dataset.a === 'txt') saveFile(safe + '_Schritte.txt', 'text/plain', stepsTxt(p));
+  if (b.dataset.a === 'ren') { const v = await dialog('Umbenennen', '', p.name); if (v) { p.name = v.trim() || p.name; saveP(); renderProjects(); } }
+  if (b.dataset.a === 'del') { if (await dialog('Projekt löschen?', `„${p.name}“ und der Fortschritt gehen verloren.`)) { projects = projects.filter(q => q.id !== id); if (activeId === id) { activeId = null; LS.set('fb.active', null); } saveP(); renderProjects(); } }
+};
+function templateSVG(p) {
+  const D = p.d * 10, m = 18, W = D + 2 * m, c = W / 2, r = D / 2, P = nailXY(p.n, r, c);
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${W}mm" viewBox="0 0 ${W} ${W}" font-family="Arial" font-size="2.4">`;
+  s += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#bbb" stroke-width="0.2"/><path d="M${c - 4} ${c}h8M${c} ${c - 4}v8" stroke="#bbb" stroke-width="0.2"/>`;
+  P.forEach(([x, y], i) => {
+    const w = -90 + 360 * i / p.n, tx = c + (r + 3) * Math.cos(w * Math.PI / 180), ty = c + (r + 3) * Math.sin(w * Math.PI / 180);
+    s += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="0.7"/><text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" transform="rotate(${w.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})" dominant-baseline="middle">${i + 1}</text>`;
+  });
+  s += `<text x="4" y="6" font-size="4">Fadenbild-Vorlage · Ø ${p.d} cm · ${p.n} Nägel · auf 100 % drucken</text></svg>`;
+  return s;
+}
+function stepsTxt(p) {
+  const t = [`${p.name}`, `Ø ${p.d} cm, ${p.n} Nägel, Faden ${p.t} mm, ${p.seq.length - 1} Fäden, ca. ${fmt(threadLen(p) * 1.1)} m Garn`, `Nagel 1 = oben, im Uhrzeigersinn. Start an Nagel ${p.seq[0] + 1}.`, ''];
+  for (let i = 1; i < p.seq.length; i++) t.push(`${i}: ${p.seq[i - 1] + 1} → ${p.seq[i] + 1}`);
+  return t.join('\n');
+}
+$('#exp').onclick = () => saveFile('Fadenbilder_Sicherung.json', 'application/json', JSON.stringify({app: 'fadenbilder', v: 1, projects}));
+$('#imp').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    const j = JSON.parse(t), list = Array.isArray(j.projects) ? j.projects : [];
+    let k = 0;
+    for (const p of list) {
+      if (!p || !Array.isArray(p.seq) || !(p.n > 0) || projects.some(q => q.id === p.id)) continue;
+      projects.push({id: String(p.id || Date.now().toString(36) + k), name: String(p.name || 'Import'), created: +p.created || Date.now(), d: +p.d, n: +p.n, t: +p.t, seq: p.seq.map(v => v | 0).filter(v => v >= 0 && v < p.n), step: +p.step || 0, thumb: String(p.thumb || '')});
+      k++;
+    }
+    saveP(); renderProjects(); toast(k + ' Projekt(e) importiert');
+  }).catch(() => toast('Datei nicht lesbar'));
+  e.target.value = '';
+};
+
+/* ---------- Updates ---------- */
+async function checkUpdate(manual) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {headers: {Accept: 'application/vnd.github+json'}});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(), m = String(j.tag_name || '').match(/(\d+)$/), v = m ? +m[1] : 0;
+    const apk = (j.assets || []).find(a => /\.apk$/.test(a.name));
+    const url = apk ? apk.browser_download_url : j.html_url;
+    if (v > verCode && A) {
+      $('#bannerTxt').textContent = `Neue Version ${String(j.tag_name).replace(/^v/, '')} verfügbar`;
+      $('#banner').style.display = 'flex'; $('#bannerBtn').onclick = () => openUrl(url);
+      if (manual) show('proj');
+    } else if (manual) toast('Du hast die neueste Version');
+  } catch (e) {
+    if (manual) openUrl(`https://github.com/${REPO}/releases/latest`);
+  }
+}
+$('#upd').onclick = () => checkUpdate(true);
+
+/* ---------- Start ---------- */
+syncInputs();
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => show(prefs.view), 150); });
+show(prefs.view);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && prefs.view === 'thread') awake(prefs.awake && !!active()); });
+if (A) setTimeout(() => checkUpdate(false), 1500);
+}
+</script>
+</body>
+</html>
