@@ -88,6 +88,8 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}
       <label class="btn file pri" style="color:var(--bg);background:var(--ink)">Foto wählen<input type="file" id="pick" accept="image/*"></label>
       <button id="reset">Zuschnitt zurücksetzen</button>
     </div>
+    <label class="toggle" style="margin-top:8px"><input type="checkbox" id="bg"> Hintergrund automatisch entfernen</label>
+    <p class="hint" id="bgStat" style="margin-top:0"></p>
     <div class="grid" style="margin-top:12px">
       <div><label for="zoom">Zoom</label><input type="range" id="zoom" min="1" max="4" step="0.01"></div>
       <div><label for="con">Kontrast</label><input type="range" id="con" min="0.5" max="2.5" step="0.05"></div>
@@ -188,6 +190,7 @@ let projects = LS.get('fb.projects', []);
 let activeId = LS.get('fb.active', null);
 const prefs = Object.assign({speak: false, awake: true, view: 'design'}, LS.get('fb.prefs', {}));
 const S = Object.assign({d: 50, n: 300, t: 0.1, max: 3900, con: 1, bri: 0, gam: 1, edge: 1, det: 0.8, zoom: 1, ox: 0, oy: 0}, LS.get('fb.settings', {}));
+if (S.bg == null) S.bg = true;
 if (!S.v2) { Object.assign(S, {n: 300, t: 0.1, max: 3900, con: 1, bri: 0, gam: 1, edge: 1, det: 0.8, v2: 1}); }
 const saveS = () => LS.set('fb.settings', S);
 const saveP = () => LS.set('fb.projects', projects);
@@ -287,9 +290,19 @@ function prep(size) {
     if (dx * dx + dy * dy <= r * r) M[k] = 1;
     L[k] = (0.299 * d[k * 4] + 0.587 * d[k * 4 + 1] + 0.114 * d[k * 4 + 2]) / 255;
   }
-  // Tonwerte strecken
-  const lo = pct(L, M, .02), hi = pct(L, M, .98), sp = Math.max(.05, hi - lo);
+  // Hintergrund entfernen: Person behalten, Rest weiß (dort entstehen keine Fäden)
+  let F = M, BGm = null;
+  if (S.bg && bgMask && img) {
+    x.fillStyle = '#000'; x.fillRect(0, 0, size, size);
+    const p = place(size); x.drawImage(bgMask, p.x, p.y, img.width * p.sc, img.height * p.sc);
+    const md = x.getImageData(0, 0, size, size).data; BGm = new Float32Array(n2); F = new Float32Array(n2);
+    for (let k = 0; k < n2; k++) { BGm[k] = md[k * 4] / 255; F[k] = M[k] && BGm[k] > .5 ? 1 : 0; }
+    let cnt = 0; for (let k = 0; k < n2; k++) cnt += F[k]; if (cnt < n2 * .02) F = M; // kaum Person im Kreis -> normal strecken
+  }
+  // Tonwerte strecken (bei entferntem Hintergrund nur an der Person gemessen)
+  const lo = pct(L, F, .02), hi = pct(L, F, .98), sp = Math.max(.05, hi - lo);
   for (let k = 0; k < n2; k++) L[k] = Math.min(1, Math.max(0, (L[k] - lo) / sp));
+  if (BGm) for (let k = 0; k < n2; k++) L[k] = BGm[k] * L[k] + (1 - BGm[k]);
   // Details schärfen (Unscharf maskieren)
   if (S.det > 0) { const B = blur(L, size, Math.max(2, Math.round(size / 70)), M); for (let k = 0; k < n2; k++) L[k] = Math.min(1, Math.max(0, L[k] + S.det * (L[k] - B[k]))); }
   // Kanten (Sobel auf leicht geglättetem Bild)
@@ -308,11 +321,85 @@ function prep(size) {
     let v = (L[k] - 0.5) * S.con + 0.5 + S.bri; v = v < 0 ? 0 : v > 1 ? 1 : v;
     let t = Math.pow(1 - v, 1 / S.gam);
     // Umrisse: an Kanten dunkler (Linie nachziehen) – aber nur auf der dunklen Seite der Kante
-    t = Math.min(1, t + S.edge * 0.45 * e * (0.35 + t));
+    t = Math.min(1, t + S.edge * 0.8 * e * (0.35 + t));
     T[k] = t; W[k] = 1 + 3 * S.edge * e;
   }
   return {T, W, M};
 }
+/* ---------- Hintergrund-Erkennung ---------- */
+let bgMask = null, maskBusy = false, segP = null;
+const setBg = t => { $('#bgStat').textContent = t; };
+function getSeg() { // KI-Modell (MediaPipe), nur in der APK mitgeliefert
+  if (!segP) segP = (async () => {
+    const v = await import('./vendor/vision_bundle.js');
+    const files = await v.FilesetResolver.forVisionTasks(new URL('./vendor/wasm', location.href).href);
+    return v.ImageSegmenter.createFromOptions(files, {
+      baseOptions: {modelAssetPath: new URL('./vendor/selfie_segmenter.tflite', location.href).href, delegate: 'CPU'},
+      runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true
+    });
+  })().catch(e => { console.warn('KI nicht verfügbar', e); return null; });
+  return segP;
+}
+async function mlMask(src) {
+  const seg = await getSeg(); if (!seg) return null;
+  let out = null;
+  seg.segment(src, r => { const ms = r.confidenceMasks || []; const m = ms[ms.length - 1]; if (m) out = {w: m.width, h: m.height, d: Float32Array.from(m.getAsFloat32Array())}; });
+  if (!out) return null;
+  const {w, h, d} = out; let edge = 0, ne = 0, mid = 0, nm = 0;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const v = d[y * w + i]; if (i < 3 || y < 3 || i >= w - 3) { edge += v; ne++; } else if (Math.abs(i - w / 2) < w / 6 && Math.abs(y - h / 2) < h / 4) { mid += v; nm++; } }
+  const inv = ne && nm && edge / ne > mid / nm; // Sicherheit: Person ist in der Mitte
+  return maskCanvas(w, h, k => inv ? 1 - d[k] : d[k], 1);
+}
+function maskCanvas(w, h, f, soft) {
+  let v = new Float32Array(w * h); for (let k = 0; k < v.length; k++) v[k] = f(k);
+  if (soft) { const one = new Float32Array(w * h).fill(1); v = blur(v, w, soft, one); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), id = x.createImageData(w, h);
+  for (let k = 0; k < v.length; k++) { const g = Math.max(0, Math.min(255, v[k] * 255)); id.data[k * 4] = id.data[k * 4 + 1] = id.data[k * 4 + 2] = g; id.data[k * 4 + 3] = 255; }
+  x.putImageData(id, 0, 0); return c;
+}
+function simpleMask(src) { // Farb-Erkennung: Hintergrund = Farben vom Bildrand, von außen zusammenhängend
+  const s = Math.min(1, 320 / Math.max(src.width, src.height)), w = Math.max(16, Math.round(src.width * s)), h = Math.max(16, Math.round(src.height * s)), n = w * h;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', {willReadFrequently: true}); x.filter = 'blur(1px)'; x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), Y = new Float32Array(n);
+  for (let k = 0; k < n; k++) { R[k] = d[k * 4] / 255; G[k] = d[k * 4 + 1] / 255; B[k] = d[k * 4 + 2] / 255; Y[k] = .299 * R[k] + .587 * G[k] + .114 * B[k]; }
+  const bi = [], bw = Math.max(2, Math.round(Math.min(w, h) / 60));
+  // nur oben und seitlich in der oberen Hälfte: Schultern/Körper berühren oft den unteren Rand
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (y < bw || ((i < bw || i >= w - bw) && y < h * .5)) bi.push(y * w + i);
+  let C = []; for (let j = 0; j < 6; j++) { const k = bi[Math.floor((j + .5) * bi.length / 6)]; C.push([R[k], G[k], B[k]]); }
+  const near = k => { let bd = 1e9, bj = 0; for (let j = 0; j < C.length; j++) { const e = (R[k] - C[j][0]) ** 2 + (G[k] - C[j][1]) ** 2 + (B[k] - C[j][2]) ** 2; if (e < bd) { bd = e; bj = j; } } return [bj, Math.sqrt(bd)]; };
+  for (let it = 0; it < 8; it++) { const A = C.map(() => [0, 0, 0, 0]); for (const k of bi) { const [j] = near(k); A[j][0] += R[k]; A[j][1] += G[k]; A[j][2] += B[k]; A[j][3]++; } C = A.map((a, j) => a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : C[j]); }
+  const D = new Float32Array(n); for (let k = 0; k < n; k++) D[k] = near(k)[1];
+  const Gm = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let i = 1; i < w - 1; i++) { const k = y * w + i; Gm[k] = Math.hypot(Y[k + 1] - Y[k - 1], Y[k + w] - Y[k - w]); }
+  const bd = bi.map(k => D[k]).sort((a, b) => a - b), thr = Math.min(.25, Math.max(.06, bd[Math.floor(bd.length * .85)] * 1.3 + .025));
+  const cost = k => D[k] + 3 * Gm[k];
+  const bg = new Uint8Array(n), q = new Int32Array(n); let qh = 0, qt = 0;
+  for (const k of bi) if (cost(k) < thr && !bg[k]) { bg[k] = 1; q[qt++] = k; }
+  while (qh < qt) { const k = q[qh++], i = k % w; for (const m of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) { if (m < 0 || m >= n || bg[m]) continue; if (cost(m) < thr) { bg[m] = 1; q[qt++] = m; } } }
+  // größte zusammenhängende Fläche als Person behalten, Löcher füllen
+  const lab = new Int32Array(n); let best = 0, bestN = 0, id = 0;
+  for (let k0 = 0; k0 < n; k0++) { if (bg[k0] || lab[k0]) continue; id++; let cnt = 0; qh = qt = 0; q[qt++] = k0; lab[k0] = id;
+    while (qh < qt) { const k = q[qh++], i = k % w; cnt++; for (const m of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) { if (m < 0 || m >= n || bg[m] || lab[m]) continue; lab[m] = id; q[qt++] = m; } }
+    if (cnt > bestN) { bestN = cnt; best = id; } }
+  if (bestN < n * .03) return null;
+  const out = new Uint8Array(n); qh = qt = 0; // Hintergrund = von außen erreichbar ohne die Person zu kreuzen
+  for (let k = 0; k < n; k++) if (bg[k] && lab[k] !== best) { const i = k % w, y = (k / w) | 0; if (i === 0 || y === 0 || i === w - 1 || y === h - 1) { out[k] = 1; q[qt++] = k; } }
+  while (qh < qt) { const k = q[qh++], i = k % w; for (const m of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) { if (m < 0 || m >= n || out[m] || lab[m] === best) continue; out[m] = 1; q[qt++] = m; } }
+  return maskCanvas(w, h, k => out[k] ? 0 : 1, 1);
+}
+async function computeMask() {
+  if (!img || maskBusy) return;
+  maskBusy = true; setBg('Hintergrund wird erkannt …');
+  let m = null, how = 'KI-Personenerkennung';
+  try { m = await Promise.race([mlMask(img), new Promise(r => setTimeout(() => r(null), 20000))]); } catch (e) { m = null; }
+  if (!m) { m = simpleMask(img); how = 'Farb-Erkennung – klappt am besten bei ruhigem Hintergrund'; }
+  maskBusy = false; bgMask = m;
+  setBg(m ? 'Hintergrund entfernt · ' + how : 'Keine Person erkannt – Hintergrund bleibt.');
+  drawCrop();
+}
+$('#bg').onchange = e => { S.bg = e.target.checked; saveS(); if (S.bg && !bgMask) computeMask(); else { setBg(''); drawCrop(); } };
 function drawCrop() {
   const size = sizeCanvas(cropC), x = cropC.getContext('2d');
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -339,7 +426,7 @@ $('#pick').onchange = e => {
   im.onload = () => { // verkleinern für Tempo
     const m = 1400, s = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas');
     c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-    img = c; S.zoom = 1; S.ox = S.oy = 0; syncInputs(); saveS(); drawCrop(); URL.revokeObjectURL(im.src);
+    img = c; bgMask = null; S.zoom = 1; S.ox = S.oy = 0; syncInputs(); saveS(); drawCrop(); URL.revokeObjectURL(im.src); if (S.bg) computeMask();
   };
   im.onerror = () => toast('Bild konnte nicht geladen werden');
   im.src = URL.createObjectURL(f); e.target.value = '';
@@ -376,7 +463,7 @@ function sugg() {
   return {n, t: +t.toFixed(2), max};
 }
 function syncInputs() {
-  ['d', 'n', 't', 'max', 'zoom', 'con', 'bri', 'gam', 'edge', 'det'].forEach(k => { $('#' + k).value = S[k]; });
+  ['d', 'n', 't', 'max', 'zoom', 'con', 'bri', 'gam', 'edge', 'det'].forEach(k => { $('#' + k).value = S[k]; }); $('#bg').checked = !!S.bg;
   const s = sugg();
   $('#sn').textContent = 'Vorschlag: ' + s.n; $('#st').textContent = 'Vorschlag: ' + fmt(s.t, 2) + ' mm'; $('#sm').textContent = 'Vorschlag: ' + fmt(s.max);
   const D = S.d * 10, chord = D * Math.sin(Math.PI / S.n);

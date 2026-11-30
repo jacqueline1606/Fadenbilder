@@ -33,6 +33,19 @@ jobs:
           BASE=$(tr -d '[:space:]' < version.txt)
           echo "name=${BASE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+      - name: KI-Modell für Hintergrund-Entfernung laden
+        continue-on-error: true
+        run: |
+          set -e
+          V=app/src/main/assets/vendor
+          mkdir -p "$V/wasm"
+          TGZ=$(npm pack @mediapipe/tasks-vision@0.10.14 --silent | tail -1)
+          tar xzf "$TGZ"
+          cp package/vision_bundle.mjs "$V/vision_bundle.js"
+          cp package/wasm/vision_wasm_internal.js package/wasm/vision_wasm_internal.wasm "$V/wasm/"
+          curl -fsSL -o "$V/selfie_segmenter.tflite" https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
+          ls -la "$V" "$V/wasm"
+
       - name: Signaturschlüssel aus Secrets (optional)
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

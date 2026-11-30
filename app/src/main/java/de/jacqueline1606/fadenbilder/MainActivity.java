@@ -56,7 +56,14 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                WebResourceResponse r = loader.shouldInterceptRequest(request.getUrl());
+                String path = request.getUrl().getPath();
+                if (r != null && path != null) {
+                    if (path.endsWith(".wasm")) r.setMimeType("application/wasm");
+                    else if (path.endsWith(".js") || path.endsWith(".mjs")) r.setMimeType("text/javascript");
+                    else if (path.endsWith(".tflite")) r.setMimeType("application/octet-stream");
+                }
+                return r;
             }
 
             @Override
