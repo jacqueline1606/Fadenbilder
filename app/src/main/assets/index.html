@@ -81,6 +81,21 @@ input[type=number],input[type=text],input[type=search]{width:100%;font:inherit;f
 #dlg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.4);z-index:40}
 #dlg>div{background:var(--card);border-radius:16px;padding:16px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
 #dlgImg{max-width:100%;max-height:160px;display:block;margin:0 auto 8px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px}
+#rec{position:fixed;inset:0;background:var(--bg);z-index:35;display:none;flex-direction:column}
+#rec.on{display:flex}
+#rec .top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:var(--card);border-bottom:1px solid var(--line)}
+#rec .top h2{font-size:18px;margin:0;flex:1}
+#recStage{position:relative;flex:0 0 46vh;background:#fff;touch-action:none}
+#recStage canvas{position:absolute;inset:0;width:100%;height:100%}
+#recPanel{flex:1;overflow:auto;padding:12px 16px calc(env(safe-area-inset-bottom) + 16px)}
+#recRooms{display:grid;gap:6px;margin-top:8px}
+#recRooms div{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center}
+#recRooms i{width:18px;height:18px;border-radius:5px;display:block}
+#recRooms input{margin:0;min-height:40px}
+#recRooms small{color:var(--mute);white-space:nowrap;font-size:13px}
+.busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,.7);font-weight:600;color:#22201d}
+.busy.on{display:flex}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:30px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -138,11 +153,43 @@ input[type=number],input[type=text],input[type=search]{width:100%;font:inherit;f
     <div><label for="sT">Wandstärke (cm)</label><input type="number" id="sT" step="1" min="5" max="60" inputmode="numeric"></div>
   </div>
   <p class="hint" id="sum"></p>
+  <h3>Grundriss aus Bild</h3>
+  <p class="hint" style="margin-top:0">Foto, Scan oder Exposé-Bild eines Grundrisses: Wände, Räume, Türen und Fenster werden erkannt.</p>
+  <div class="row" style="margin-top:6px"><label class="btn pri file">Grundriss-Bild wählen<input type="file" accept="image/*" class="pickPlan"></label></div>
+  <div id="underBox" style="display:none">
+    <label for="uOp" style="margin-top:10px">Vorlage-Bild im Plan: Deckkraft</label><input type="range" id="uOp" min="0" max="1" step="0.05">
+    <div class="row"><button class="btn" id="uShow">Ausblenden</button><button class="btn red" id="uDel">Vorlage entfernen</button></div>
+  </div>
+  <h3>KI-Unterstützung (optional)</h3>
+  <p class="hint" style="margin-top:0">Mit einem eigenen Anthropic-API-Schlüssel liest Claude Raumnamen und Maße aus dem Plan und setzt den Maßstab automatisch. Das Bild wird dafür an Anthropic gesendet; abgerechnet wird über dein API-Konto (console.anthropic.com).</p>
+  <input type="text" id="aiKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc">
   <h3>Projekt</h3>
   <div class="row" style="margin-top:0"><button class="btn" id="exp">Exportieren</button><label class="btn file">Importieren<input type="file" id="imp" accept=".json,application/json"></label><button class="btn" id="demo">Beispielwohnung</button><button class="btn red" id="clear">Leeres Projekt</button></div>
   <h3>App</h3>
   <p class="hint" id="verTxt" style="margin-top:0"></p>
   <div class="row"><button class="btn" id="upd">Nach Updates suchen</button></div>
+</div>
+
+<div id="rec">
+  <div class="top"><h2>Grundriss erkennen</h2><button class="btn" id="recNo">Abbrechen</button></div>
+  <div id="recStage"><canvas id="recC"></canvas><div class="busy" id="recBusy">Erkenne Wände und Räume …</div></div>
+  <div id="recPanel">
+    <p class="hint" id="recInfo" style="margin-top:0"></p>
+    <div class="f2"><div><label for="recW">Gesamtbreite (m)</label><input type="number" id="recW" step="0.01" inputmode="decimal"></div><div><label for="recD">Gesamttiefe (m)</label><input type="number" id="recD" step="0.01" inputmode="decimal"></div></div>
+    <p class="hint">Außenmaß des Gebäudes (von Wandmitte zu Wandmitte), steht meist an der Maßkette. Der Rest wird daraus berechnet.</p>
+    <div class="row"><button class="btn" id="recAI">Mit KI Namen &amp; Maße lesen</button></div>
+    <p class="hint" id="recAIhint"></p>
+    <h3 style="font-size:15px;margin:14px 0 4px;color:var(--mute)">Räume</h3>
+    <div id="recRooms"></div>
+    <details style="margin-top:12px"><summary>Erkennung anpassen</summary>
+      <label for="rS" style="margin-top:8px">Empfindlichkeit (heller ↔ dunkler)</label><input type="range" id="rS" min="-1" max="1" step="0.1" value="0">
+      <label for="rF">Dünne Linien filtern (weniger ↔ mehr)</label><input type="range" id="rF" min="0.5" max="2" step="0.05" value="1">
+      <label for="rG">Türlücken schließen (kleiner ↔ größer)</label><input type="range" id="rG" min="0.5" max="2" step="0.05" value="1">
+      <label for="rB">Wanddarstellung</label><div class="row" style="margin-top:4px"><button class="btn" data-blur="auto">Automatisch</button><button class="btn" data-blur="0">Gefüllt</button><button class="btn" data-blur="1">Schraffiert/Umriss</button></div>
+    </details>
+    <label class="toggle" style="display:flex;gap:10px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px"><input type="checkbox" id="recKeep" checked style="width:22px;height:22px;accent-color:var(--acc)"> Bild als Vorlage unter dem Grundriss behalten</label>
+    <div class="row"><button class="btn" id="recAdd">Zum Plan hinzufügen</button><button class="btn pri" id="recOk">Grundriss ersetzen</button></div>
+  </div>
 </div>
 
 <div id="dlg"><div>
@@ -154,6 +201,7 @@ input[type=number],input[type=text],input[type=search]{width:100%;font:inherit;f
 <div id="banner"><span id="bannerTxt"></span><button id="bannerBtn">Laden</button></div>
 <div id="toast"></div>
 
+<script src="recog.js"></script>
 <script>
 {
 const REPOS = ['jacqueline1606/Raumwerk', 'jacqueline1606/Fadenbilder']; let REPO = REPOS[0]; // alter Name bis zur Umbenennung
@@ -318,6 +366,11 @@ function drawPlan() {
   x.lineWidth = 1;
   for (let gx = Math.floor(gx0 / step) * step; gx <= gx1; gx += step) { const [sx] = W2S(gx, 0); x.strokeStyle = Math.abs(gx % 1) < 1e-6 ? (dark ? '#2c2a27' : '#e6e1d8') : (dark ? '#232120' : '#f0ece5'); x.beginPath(); x.moveTo(sx, 0); x.lineTo(sx, h); x.stroke(); }
   for (let gy = Math.floor(gy0 / step) * step; gy <= gy1; gy += step) { const [, sy] = W2S(0, gy); x.strokeStyle = Math.abs(gy % 1) < 1e-6 ? (dark ? '#2c2a27' : '#e6e1d8') : (dark ? '#232120' : '#f0ece5'); x.beginPath(); x.moveTo(0, sy); x.lineTo(w, sy); x.stroke(); }
+  // Vorlage-Bild
+  if (P.under && P.under.show && P.images[P.under.img]) {
+    const im = imgEl(P.under.img);
+    if (im) { const [a, b] = W2S(P.under.x, P.under.y); x.globalAlpha = P.under.op; x.drawImage(im, a, b, P.under.w * P.under.mpp * s, P.under.h * P.under.mpp * s); x.globalAlpha = 1; }
+  }
   // Böden
   for (const r of P.rooms) {
     x.beginPath(); r.pts.forEach((p, i) => { const [a, b] = W2S(p[0], p[1]); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.closePath();
@@ -498,7 +551,7 @@ function setTool(t) {
 $$('#tools button').forEach(b => b.onclick = () => setTool(b.dataset.t));
 $('#hintTxt').addEventListener('click', () => { if (tool === 'draw' && drawPts.length >= 3) finishDraw(); });
 async function newRoomDialog() {
-  const v = await dialog('Neuer Raum', `<div class="f"><div style="grid-column:span 3"><label>Name</label><input type="text" id="dN" value="Raum ${P.rooms.length + 1}"></div><div><label>Breite (m)</label><input type="number" id="dW" value="4" step="0.05" inputmode="decimal"></div><div><label>Länge (m)</label><input type="number" id="dL" value="3.5" step="0.05" inputmode="decimal"></div></div><p class="hint">Der Raum wird rechts an die bestehenden Räume angesetzt – danach kannst du ihn verschieben und die Ecken ziehen.</p>`);
+  const v = await dialog('Neuer Raum', `<div class="f"><div style="grid-column:span 3"><label>Name</label><input type="text" id="dN" value="Raum ${P.rooms.length + 1}"></div><div><label>Breite (m)</label><input type="number" id="dW" value="4" step="0.05" inputmode="decimal"></div><div><label>Länge (m)</label><input type="number" id="dL" value="3.5" step="0.05" inputmode="decimal"></div></div><p class="hint">Der Raum wird rechts an die bestehenden Räume angesetzt – danach kannst du ihn verschieben und die Ecken ziehen.</p><label class="btn file" style="margin-top:10px;width:100%;justify-content:center">… oder ganzen Grundriss aus Bild erkennen<input type="file" accept="image/*" class="pickPlan"></label>`);
   if (!v) return;
   const w = clamp(+$('#dW').value || 4, 0.5, 50), l = clamp(+$('#dL').value || 3.5, 0.5, 50);
   let x0 = 0, y0 = 0; if (P.rooms.length) { x0 = Math.max(...P.rooms.flatMap(r => r.pts.map(p => p[0]))); y0 = Math.min(...P.rooms.flatMap(r => r.pts.map(p => p[1]))); }
@@ -524,7 +577,7 @@ function updateProps(open) {
   } else if (sel.kind === 'op') {
     const o = P.openings.find(q => q.id === sel.id); if (!o) { sel = null; closeSheet('props'); return; }
     h = `<h2>${o.type === 'door' ? 'Tür' : 'Fenster'} <button class="btn x" data-close>Fertig</button></h2><div class="f">${num('pW', 'Breite', o.w, 0.05, 'm')}${num('pH', 'Höhe', o.h, 0.05, 'm')}${o.type === 'win' ? num('pS', 'Brüstung', o.sill, 0.05, 'm') : ''}</div>
-    <p class="hint">Im Plan antippen und an der Wand entlang ziehen.</p><div class="row"><button class="btn red" id="pDel">Entfernen</button></div>`;
+    <p class="hint">Im Plan antippen und an der Wand entlang ziehen.</p><div class="row"><button class="btn" id="pType">${o.type === 'door' ? 'In Fenster ändern' : 'In Tür ändern'}</button><button class="btn red" id="pDel">Entfernen</button></div>`;
   } else if (sel.kind === 'item') {
     const it = P.items.find(q => q.id === sel.id); if (!it) { sel = null; closeSheet('props'); return; }
     h = `<h2>Möbel <button class="btn x" data-close>Fertig</button></h2><div class="f"><div style="grid-column:span 3"><label>Name</label><input type="text" id="pN" value="${esc(it.name)}"></div>
@@ -555,6 +608,7 @@ function bindProps() {
     $('#pDel').onclick = () => { snap(); P.rooms = P.rooms.filter(q => q !== o); select(null); changed(); };
   } else if (sel.kind === 'op') {
     on('pW', v => { o.w = clamp(+v, .3, 6); }); on('pH', v => { o.h = clamp(+v, .3, P.H); }); on('pS', v => { o.sill = clamp(+v, 0, P.H - .2); });
+    $('#pType').onclick = () => { snap(); if (o.type === 'door') Object.assign(o, {type: 'win', h: 1.3, sill: .9}); else Object.assign(o, {type: 'door', h: 2.05, sill: 0}); changed(); updateProps(); };
     $('#pDel').onclick = () => { snap(); P.openings = P.openings.filter(q => q !== o); select(null); changed(); };
   } else {
     on('pW', v => { o.w = clamp(+v, .02, 20); }); on('pD', v => { o.d = clamp(+v, .01, 20); }); on('pH', v => { o.h = clamp(+v, .005, 6); }); on('pE', v => { o.elev = clamp(+v, 0, 5); });
@@ -936,6 +990,8 @@ window.onShared = handleShared;
 /* ================= Einstellungen ================= */
 function fillSet() {
   $('#sH').value = P.H; $('#sT').value = Math.round(P.T * 100);
+  $('#underBox').style.display = P.under ? 'block' : 'none'; if (P.under) { $('#uOp').value = P.under.op; $('#uShow').textContent = P.under.show ? 'Ausblenden' : 'Einblenden'; }
+  $('#aiKey').value = aiKey();
   const A2 = P.rooms.reduce((s, r) => s + Math.abs(area(r.pts)), 0); $('#sum').textContent = `${P.rooms.length} Räume · ${fmt(A2, 1)} m² Wohnfläche · ${P.items.length} Möbel`;
 }
 $('#gear').onclick = () => { fillSet(); openSheet('set'); };
@@ -952,11 +1008,188 @@ $('#clear').onclick = async () => { if (!await dialog('Leeres Projekt?', '<p cla
 function sanitize(j) {
   const n = v => Number.isFinite(+v) ? +v : 0, col = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#8d8f91';
   const images = {}; for (const [k, v] of Object.entries(j.images || {})) if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) images[String(k)] = v;
-  return {v: 1, H: clamp(n(j.H) || 2.5, 2, 6), T: clamp(n(j.T) || .2, .05, .6), images,
+  const U = j.under, under = U && images[U.img] && n(U.mpp) > 0 ? {img: String(U.img), x: n(U.x), y: n(U.y), mpp: n(U.mpp), w: n(U.w), h: n(U.h), op: clamp(n(U.op), 0, 1), show: !!U.show} : null;
+  return {v: 1, H: clamp(n(j.H) || 2.5, 2, 6), T: clamp(n(j.T) || .2, .05, .6), images, under,
     rooms: (j.rooms || []).filter(r => Array.isArray(r.pts) && r.pts.length >= 3).map(r => ({id: String(r.id || uid()), name: String(r.name || 'Raum'), floor: col(r.floor), pts: r.pts.map(p => [n(p[0]), n(p[1])])})),
     openings: (j.openings || []).map(o => ({id: String(o.id || uid()), type: o.type === 'win' ? 'win' : 'door', x: n(o.x), y: n(o.y), w: n(o.w) || .9, h: n(o.h) || 2, sill: n(o.sill)})),
     items: (j.items || []).map(i => ({id: String(i.id || uid()), type: CAT[i.type] || i.type === 'foto' ? i.type : 'kommode', name: String(i.name || 'Möbel'), x: n(i.x), y: n(i.y), rot: n(i.rot), w: n(i.w) || .5, d: n(i.d) || .5, h: n(i.h) || .5, elev: n(i.elev), color: col(i.color), img: i.img && images[i.img] ? String(i.img) : undefined, link: typeof i.link === 'string' && /^https?:\/\//.test(i.link) ? i.link : ''}))};
 }
+
+/* ================= Grundriss aus Bild ================= */
+const AIKEY = 'raumwerk.aikey';
+function aiKey() { try { return localStorage.getItem(AIKEY) || ''; } catch (e) { return ''; } }
+$('#aiKey').onchange = e => { try { localStorage.setItem(AIKEY, e.target.value.trim()); } catch (er) {} toast(e.target.value.trim() ? 'KI-Schlüssel gespeichert (nur auf diesem Gerät)' : 'KI-Schlüssel entfernt'); };
+$('#uOp').oninput = e => { if (!P.under) return; P.under.op = +e.target.value; save(); drawPlan(); };
+$('#uShow').onclick = () => { if (!P.under) return; P.under.show = !P.under.show; save(); drawPlan(); fillSet(); };
+$('#uDel').onclick = () => { if (!P.under) return; delete P.images[P.under.img]; P.under = null; save(); drawPlan(); fillSet(); toast('Vorlage entfernt'); };
+function netPost(url, headers, body) {
+  if (A && A.post) return new Promise((res, rej) => { const id = uid(); pending[id] = {res: v => { try { res(JSON.parse(v)); } catch (e) { rej(e); } }, rej}; A.post(id, url, JSON.stringify(headers), body); setTimeout(() => { if (pending[id]) { delete pending[id]; rej(new Error('Zeitüberschreitung')); } }, 150000); });
+  return fetch(url, {method: 'POST', headers: Object.assign({'anthropic-dangerous-direct-browser-access': 'true'}, headers), body}).then(async r => ({status: r.status, body: await r.text()}));
+}
+const REC = {on: false, src: null, cv: null, w: 0, h: 0, gray: null, res: null, names: [], mpp: 0.025, blur: 'auto', opts: {sens: 0, fine: 1, gap: 1}, ai: null};
+const RCOL = ['#3d7cc9', '#2f9e66', '#d08a1e', '#8e4bc4', '#1aa3ad', '#c94b7b', '#6d8a2e', '#b4572f'];
+$$('.pickPlan').forEach(inp => inp.onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const r = new FileReader(); r.onload = () => startRecog(r.result); r.readAsDataURL(f); $('#dlg').style.display = 'none'; closeSheets(); });
+function grayOf(c) { const d = c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, c.width, c.height).data, g = new Uint8Array(c.width * c.height); for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000; return g; }
+async function startRecog(dataUrl) {
+  const im = new Image();
+  im.onload = async () => {
+    $('#rec').classList.add('on'); REC.on = true; REC.ai = null; REC.names = []; $('#recBusy').classList.add('on'); $('#recAIhint').textContent = '';
+    await new Promise(r => setTimeout(r, 30));
+    const k = Math.min(1, 1400 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
+    let c = document.createElement('canvas'); c.width = w; c.height = h; let x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    const ang = PlanRecog.skewAngle(grayOf(c), w, h);
+    if (ang) { // gerade ausrichten
+      const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; const x2 = c2.getContext('2d'); x2.fillStyle = '#fff'; x2.fillRect(0, 0, w, h);
+      x2.translate(w / 2, h / 2); x2.rotate(-ang * DEG); x2.drawImage(c, -w / 2, -h / 2); c = c2;
+    }
+    REC.cv = c; REC.w = w; REC.h = h; REC.gray = grayOf(c);
+    runRecog(true);
+  };
+  im.onerror = () => toast('Bild nicht lesbar');
+  im.src = dataUrl;
+}
+let recT;
+function runRecog(first) {
+  $('#recBusy').classList.add('on');
+  clearTimeout(recT);
+  recT = setTimeout(() => {
+    const o = Object.assign({}, REC.opts);
+    REC.res = REC.blur === 'auto' ? PlanRecog.analyzeBest(REC.gray, REC.w, REC.h, o) : PlanRecog.analyze(REC.gray, REC.w, REC.h, Object.assign(o, {blur: REC.blur === '1' ? Math.max(2, Math.max(REC.w, REC.h) / 330) : 0}));
+    const R = REC.res;
+    // Räume ordnen (oben links zuerst), Namen beibehalten
+    R.rooms.forEach(q => { q.cx = q.pts.reduce((a, p) => a + p[0], 0) / q.pts.length; q.cy = q.pts.reduce((a, p) => a + p[1], 0) / q.pts.length; });
+    R.rooms.sort((a, b) => (a.cy - b.cy) || (a.cx - b.cx));
+    if (first || !REC.mppSet) REC.mpp = 0.30 / Math.max(3, R.T); // Annahme: dicke Außenwand ≈ 30 cm
+    if (REC.ai) applyAI(REC.ai, true);
+    R.rooms.forEach((q, i) => { if (!q.name) q.name = REC.names[i] || 'Raum ' + (i + 1); });
+    $('#recBusy').classList.remove('on'); recUI(); drawRec();
+  }, first ? 0 : 250);
+}
+function recBox() { const R = REC.res; if (!R || !R.rooms.length) return null; const xs = R.rooms.flatMap(q => q.pts.map(p => p[0])), ys = R.rooms.flatMap(q => q.pts.map(p => p[1])); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+function recUI() {
+  const R = REC.res, b = recBox(), doors = R.openings.filter(o => o.type === 'door').length;
+  $('#recInfo').textContent = R.rooms.length ? `Erkannt: ${R.rooms.length} Räume, ${doors} Türen, ${R.openings.length - doors} Fenster. Prüfe das Bild oben – Namen und Maßstab kannst du hier anpassen.` : 'Keine geschlossenen Räume erkannt. Versuche „Erkennung anpassen“ (z. B. Wanddarstellung „Schraffiert/Umriss“ oder Türlücken größer) – oder ein schärferes, gerade aufgenommenes Bild.';
+  if (b) { $('#recW').value = +((b[2] - b[0]) * REC.mpp).toFixed(2); $('#recD').value = +((b[3] - b[1]) * REC.mpp).toFixed(2); }
+  $('#recRooms').innerHTML = R.rooms.map((q, i) => { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); return `<div><i style="background:${RCOL[i % RCOL.length]}"></i><input type="text" data-ri="${i}" value="${esc(q.name)}"><small>${fmt((Math.max(...xs) - Math.min(...xs)) * REC.mpp, 2)} × ${fmt((Math.max(...ys) - Math.min(...ys)) * REC.mpp, 2)} m · ${fmt(q.areaPx * REC.mpp * REC.mpp, 1)} m²</small></div>`; }).join('');
+  $$('#recRooms input').forEach(inp => inp.oninput = () => { const q = R.rooms[+inp.dataset.ri]; q.name = inp.value; REC.names[+inp.dataset.ri] = inp.value; drawRec(); });
+  $('#recAIhint').textContent = REC.aiMsg || (aiKey() ? '' : 'Für die KI-Option trage unter ☰ → KI-Unterstützung deinen Anthropic-API-Schlüssel ein.');
+  $$('#rec [data-blur]').forEach(btn => btn.classList.toggle('pri', btn.dataset.blur === REC.blur));
+}
+const recC = $('#recC'); let recView = null;
+function drawRec() {
+  if (!REC.res) return;
+  const r = recC.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); recC.width = Math.round(r.width * d); recC.height = Math.round(r.height * d);
+  const x = recC.getContext('2d'), R = REC.res, k = Math.min(recC.width / REC.w, recC.height / REC.h) * (recView ? recView.z : 1);
+  const ox = (recC.width - REC.w * k) / 2 + (recView ? recView.x : 0), oy = (recC.height - REC.h * k) / 2 + (recView ? recView.y : 0);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, recC.width, recC.height);
+  x.save(); x.translate(ox, oy); x.scale(k, k); x.globalAlpha = .45; x.drawImage(REC.cv, 0, 0); x.globalAlpha = 1;
+  // Wände
+  const wc = document.createElement('canvas'); wc.width = REC.w; wc.height = REC.h; const wx = wc.getContext('2d'), id = wx.createImageData(REC.w, REC.h);
+  for (let i = 0; i < R.wall.length; i++) if (R.wall[i]) { id.data[i * 4] = 200; id.data[i * 4 + 1] = 50; id.data[i * 4 + 2] = 40; id.data[i * 4 + 3] = 200; }
+  wx.putImageData(id, 0, 0); x.drawImage(wc, 0, 0);
+  R.rooms.forEach((q, i) => {
+    const c = RCOL[i % RCOL.length]; x.beginPath(); q.pts.forEach((p, j) => j ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+    x.fillStyle = c + '33'; x.fill(); x.strokeStyle = c; x.lineWidth = 2.5 / k; x.stroke();
+    x.font = `600 ${14 / k}px system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle'; const t = q.name, tw = x.measureText(t).width + 10 / k;
+    x.fillStyle = '#fffe'; x.fillRect(q.cx - tw / 2, q.cy - 10 / k, tw, 20 / k); x.fillStyle = c; x.fillText(t, q.cx, q.cy);
+  });
+  for (const o of R.openings) { x.fillStyle = o.type === 'door' ? '#2f9e66' : '#3d7cc9'; x.beginPath(); x.arc(o.x, o.y, 6 / k, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.5 / k; x.stroke(); }
+  x.restore();
+}
+// Zoomen/Verschieben in der Prüf-Ansicht
+{ const pp = new Map(); let g = null;
+  recC.addEventListener('pointerdown', e => { recC.setPointerCapture(e.pointerId); pp.set(e.pointerId, {x: e.offsetX, y: e.offsetY}); recView = recView || {x: 0, y: 0, z: 1}; g = pp.size === 2 ? {d: (() => { const [a, b] = [...pp.values()]; return Math.hypot(a.x - b.x, a.y - b.y); })()} : null; });
+  recC.addEventListener('pointermove', e => { const p = pp.get(e.pointerId); if (!p) return; const d = Math.min(2, devicePixelRatio || 1);
+    if (pp.size === 2 && g) { pp.set(e.pointerId, {x: e.offsetX, y: e.offsetY}); const [a, b] = [...pp.values()], nd = Math.hypot(a.x - b.x, a.y - b.y); recView.z = clamp(recView.z * nd / g.d, 1, 6); g.d = nd; }
+    else { recView.x += (e.offsetX - p.x) * d; recView.y += (e.offsetY - p.y) * d; pp.set(e.pointerId, {x: e.offsetX, y: e.offsetY}); }
+    drawRec(); });
+  const end = e => { pp.delete(e.pointerId); g = null; }; recC.addEventListener('pointerup', end); recC.addEventListener('pointercancel', end);
+  recC.addEventListener('wheel', e => { e.preventDefault(); recView = recView || {x: 0, y: 0, z: 1}; recView.z = clamp(recView.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 6); drawRec(); }, {passive: false});
+}
+$('#recW').onchange = e => { const b = recBox(), v = +e.target.value; if (b && v > 0) { REC.mpp = v / (b[2] - b[0]); REC.mppSet = true; recUI(); } };
+$('#recD').onchange = e => { const b = recBox(), v = +e.target.value; if (b && v > 0) { REC.mpp = v / (b[3] - b[1]); REC.mppSet = true; recUI(); } };
+[['rS', 'sens'], ['rF', 'fine'], ['rG', 'gap']].forEach(([id, k]) => $('#' + id).oninput = e => { REC.opts[k] = +e.target.value; runRecog(false); });
+$$('#rec [data-blur]').forEach(b => b.onclick = () => { REC.blur = b.dataset.blur; runRecog(false); });
+$('#recNo').onclick = () => { $('#rec').classList.remove('on'); REC.on = false; };
+addEventListener('resize', () => { if (REC.on) drawRec(); });
+// KI: Claude liest Raumnamen und Maße; Geometrie bleibt aus der Bildanalyse
+const AI_PROMPT = `Du siehst einen Grundriss. Antworte ausschließlich mit JSON in genau diesem Format, ohne Erklärung:
+{"rooms":[{"name":"Wohnzimmer","x0":0.1,"y0":0.1,"x1":0.5,"y1":0.4,"width_m":5.2,"length_m":4.1,"area_m2":21.3}],"overall_width_m":null,"overall_depth_m":null}
+Regeln:
+- rooms: jeder Raum des Plans. name auf Deutsch, so wie im Plan beschriftet (sonst sinnvoll benennen, z. B. Flur, Bad).
+- x0,y0,x1,y1: umschließendes Rechteck des Raums als Anteil von Bildbreite und Bildhöhe (0 = links/oben, 1 = rechts/unten).
+- width_m: Ausdehnung des Raums waagerecht im Bild in Metern, length_m: senkrecht im Bild – nur wenn aus Maßangaben im Plan ablesbar, sonst null.
+- area_m2: Fläche, wenn im Plan angegeben, sonst null.
+- overall_width_m / overall_depth_m: Außenmaße des Gebäudes waagerecht/senkrecht im Bild, wenn eine Maßkette sie zeigt, sonst null.`;
+async function aiRead() {
+  const key = aiKey(); if (!key) { REC.aiMsg = 'Kein API-Schlüssel hinterlegt (☰ → KI-Unterstützung).'; recUI(); return; }
+  const k = Math.min(1, 1568 / Math.max(REC.w, REC.h)), c = document.createElement('canvas'); c.width = Math.round(REC.w * k); c.height = Math.round(REC.h * k);
+  c.getContext('2d').drawImage(REC.cv, 0, 0, c.width, c.height);
+  const b64 = c.toDataURL('image/jpeg', .9).split(',')[1];
+  REC.aiMsg = 'Claude liest den Plan … (kann 10–30 Sekunden dauern)'; recUI(); $('#recAI').disabled = true;
+  try {
+    const r = await netPost('https://api.anthropic.com/v1/messages', {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+      JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 4000, messages: [{role: 'user', content: [{type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: b64}}, {type: 'text', text: AI_PROMPT}]}]}));
+    let j = null; try { j = JSON.parse(r.body); } catch (e) {}
+    if (r.status !== 200) throw new Error(j && j.error ? j.error.message : 'HTTP ' + r.status);
+    const text = (j.content || []).filter(q => q.type === 'text').map(q => q.text).join(''), m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('Antwort ohne Daten');
+    REC.ai = JSON.parse(m[0]); applyAI(REC.ai, false);
+  } catch (e) { REC.aiMsg = 'KI nicht erreichbar: ' + e.message; }
+  $('#recAI').disabled = false; recUI(); drawRec();
+}
+function applyAI(ai, quiet) {
+  const R = REC.res, list = Array.isArray(ai.rooms) ? ai.rooms : [], W = REC.w, H = REC.h, num = v => Number.isFinite(+v) && +v > 0 ? +v : null;
+  if (!R.rooms.length && list.length) { // Bildanalyse fand nichts: Rechtecke der KI verwenden
+    R.rooms = list.filter(q => num(q.x1) && num(q.y1)).map(q => { const x0 = clamp(+q.x0 || 0, 0, 1) * W, y0 = clamp(+q.y0 || 0, 0, 1) * H, x1 = clamp(+q.x1, 0, 1) * W, y1 = clamp(+q.y1, 0, 1) * H; return {pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], areaPx: (x1 - x0) * (y1 - y0), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, name: ''}; });
+  }
+  const ratios = [];
+  for (const q of list) {
+    const cx = ((+q.x0 || 0) + (+q.x1 || 0)) / 2 * W, cy = ((+q.y0 || 0) + (+q.y1 || 0)) / 2 * H;
+    let room = R.rooms.find(rm => PlanRecog.inPoly(cx, cy, rm.pts));
+    if (!room) { let bd = 1e18; for (const rm of R.rooms) { const d = (rm.cx - cx) ** 2 + (rm.cy - cy) ** 2; if (d < bd) { bd = d; room = rm; } } }
+    if (!room) continue;
+    if (q.name) { room.name = String(q.name).slice(0, 40); REC.names[R.rooms.indexOf(room)] = room.name; }
+    const xs = room.pts.map(p => p[0]), ys = room.pts.map(p => p[1]), wpx = Math.max(...xs) - Math.min(...xs) - R.Tin, hpx = Math.max(...ys) - Math.min(...ys) - R.Tin;
+    if (num(q.width_m) && wpx > 0) ratios.push(num(q.width_m) / wpx);
+    if (num(q.length_m) && hpx > 0) ratios.push(num(q.length_m) / hpx);
+    if (!num(q.width_m) && num(q.area_m2) && room.areaPx > 0) ratios.push(Math.sqrt(num(q.area_m2) / room.areaPx) * 1.04);
+  }
+  const b = recBox(); let mpp = null;
+  if (b && num(ai.overall_width_m)) mpp = num(ai.overall_width_m) / (b[2] - b[0]);
+  else if (b && num(ai.overall_depth_m)) mpp = num(ai.overall_depth_m) / (b[3] - b[1]);
+  else if (ratios.length) { ratios.sort((a, b2) => a - b2); mpp = ratios[ratios.length >> 1]; }
+  if (mpp && mpp > 0.001 && mpp < 1) { REC.mpp = mpp; REC.mppSet = true; }
+  if (!quiet) REC.aiMsg = `Claude hat ${list.length} Räume gelesen` + (mpp ? ' und den Maßstab gesetzt.' : ' – keine Maße gefunden, bitte Gesamtbreite eintragen.');
+}
+$('#recAI').onclick = aiRead;
+function applyRecog(replace) {
+  const R = REC.res, b = recBox(); if (!R || !b) { toast('Keine Räume zum Übernehmen'); return; }
+  const m = REC.mpp, r2 = v => Math.round(v * 100) / 100;
+  let offX = 0, offY = 0;
+  if (!replace && P.rooms.length) { offX = Math.max(...P.rooms.flatMap(r => r.pts.map(p => p[0]))) + 1; offY = Math.min(...P.rooms.flatMap(r => r.pts.map(p => p[1]))); }
+  const X = v => r2((v - b[0]) * m + offX), Y = v => r2((v - b[1]) * m + offY);
+  snap();
+  if (replace) { P.rooms = []; P.openings = []; P.items = []; if (P.under) delete P.images[P.under.img]; P.under = null; }
+  R.rooms.forEach((q, i) => P.rooms.push({id: uid(), name: (q.name || 'Raum ' + (i + 1)).trim(), floor: FLOORS[(P.rooms.length) % FLOORS.length][0], pts: q.pts.map(p => [X(p[0]), Y(p[1])])}));
+  const T = P.T;
+  for (const o of R.openings) {
+    const w = clamp(r2(o.w * m + (o.type === 'door' ? .05 : 0)), .5, 4);
+    P.openings.push(o.type === 'door' ? {id: uid(), type: 'door', x: X(o.x), y: Y(o.y), w: Math.min(w, 2.4), h: 2.05, sill: 0} : {id: uid(), type: 'win', x: X(o.x), y: Y(o.y), w, h: 1.3, sill: .9});
+  }
+  // Außenwand-Stärke grob übernehmen
+  const t = clamp(Math.round(R.Tin * m * 100) / 100, .08, .4); if (replace && t) P.T = t;
+  if ($('#recKeep').checked) {
+    const k = Math.min(1, 1600 / Math.max(REC.w, REC.h)), c = document.createElement('canvas'); c.width = Math.round(REC.w * k); c.height = Math.round(REC.h * k); c.getContext('2d').drawImage(REC.cv, 0, 0, c.width, c.height);
+    const id = uid(); P.images[id] = c.toDataURL('image/jpeg', .8);
+    if (P.under && !replace) delete P.images[P.under.img];
+    P.under = {img: id, x: offX - b[0] * m, y: offY - b[1] * m, mpp: m / k, w: c.width, h: c.height, op: .45, show: true};
+  }
+  $('#rec').classList.remove('on'); REC.on = false; sel = null; setMode(false); changed(); fitPlan(); fit3();
+  toast(`${R.rooms.length} Räume übernommen – Ecken und Türen kannst du jetzt noch korrigieren`);
+}
+$('#recOk').onclick = () => applyRecog(true);
+$('#recAdd').onclick = () => applyRecog(false);
 
 /* ================= Updates ================= */
 const verCode = A && A.getVersionCode ? +A.getVersionCode() : 0, verName = A && A.getVersionName ? A.getVersionName() : 'Web';

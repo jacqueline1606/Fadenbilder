@@ -261,6 +261,40 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** POST (z. B. an die Claude-API); Antwort {status, body} über window.__fetched. Nur https. */
+        @JavascriptInterface
+        public void post(String id, String url, String headersJson, String body) {
+            new Thread(() -> {
+                String result = null;
+                try {
+                    if (url != null && url.startsWith("https://")) {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(140000);
+                        JSONObject hj = new JSONObject(headersJson == null ? "{}" : headersJson);
+                        java.util.Iterator<String> it = hj.keys();
+                        while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, hj.getString(k)); }
+                        try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes(StandardCharsets.UTF_8)); }
+                        int code = c.getResponseCode();
+                        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        if (in != null) try (InputStream i2 = in) { byte[] buf = new byte[16384]; int n; while ((n = i2.read(buf)) > 0) out.write(buf, 0, n); }
+                        JSONObject o = new JSONObject();
+                        o.put("status", code);
+                        o.put("body", new String(out.toByteArray(), StandardCharsets.UTF_8));
+                        result = o.toString();
+                        c.disconnect();
+                    }
+                } catch (Exception e) {
+                    result = null;
+                }
+                final String js = "window.__fetched(" + JSONObject.quote(id) + "," + (result == null ? "null" : JSONObject.quote(result)) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
         @JavascriptInterface
         public String saveFile(String name, String mime, String content) {
             String safe = name.replaceAll("[^\\wäöüÄÖÜß.\\-]", "_");

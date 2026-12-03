@@ -3,6 +3,7 @@
 Android-App zum Planen einer Wohnung oder eines Hauses in 3D.
 
 - **Grundriss:** Räume als Rechteck anlegen oder Ecke für Ecke zeichnen (auch L-Formen), Ecken ziehen, Maße eingeben. Gemeinsame Wände werden automatisch zusammengelegt.
+- **Grundriss aus Bild:** Foto, Scan oder Exposé-Bild wählen – Wände, Räume, Türen und Fenster werden auf dem Gerät erkannt (`recog.js`: Schwelle, Strichstärke per Distanztransformation, dünne Linien wie Text/Maßketten/Möbel herausfiltern, Tür- und Fensterlücken schließen, Räume als Flächen, Kanten auf Wandmitte, gemeinsame Wände ausrichten, Lücken → Türen/Fenster, Türbögen → Haustür, schiefe Fotos werden gerade gerichtet). Maßstab über die Gesamtbreite; optional liest Claude (eigener Anthropic-API-Schlüssel) Raumnamen und Maße. Das Bild bleibt als Vorlage unter dem Plan.
 - **Türen & Fenster:** auf eine Wand tippen, Breite/Höhe/Brüstung einstellen, an der Wand entlang verschieben.
 - **3D:** Modell drehen und zoomen oder mit dem Joystick durch die Räume laufen (Wände bremsen, Türen sind offen).
 - **Möbel:** Katalog mit über 20 Möbeln in echten Maßen, Farbe, Drehung, Höhe über Boden.
