@@ -85,9 +85,11 @@ input[type=number],input[type=text],input[type=search]{width:100%;font:inherit;f
 #rec.on{display:flex}
 #rec .top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:var(--card);border-bottom:1px solid var(--line)}
 #rec .top h2{font-size:18px;margin:0;flex:1}
-#recStage{position:relative;flex:0 0 46vh;background:#fff;touch-action:none}
+#recStage{position:relative;flex:0 0 40vh;min-height:0;background:#fff;touch-action:none}
 #recStage canvas{position:absolute;inset:0;width:100%;height:100%}
-#recPanel{flex:1;overflow:auto;padding:12px 16px calc(env(safe-area-inset-bottom) + 16px)}
+#recPanel{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 16px 20px}
+#recFoot{flex:none;display:flex;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(0,0,0,.06)}
+#recFoot .btn{flex:1;min-height:52px;font-size:16px}
 #recRooms{display:grid;gap:6px;margin-top:8px}
 #recRooms div{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center}
 #recRooms i{width:18px;height:18px;border-radius:5px;display:block}
@@ -188,8 +190,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:30px}
       <label for="rB">Wanddarstellung</label><div class="row" style="margin-top:4px"><button class="btn" data-blur="auto">Automatisch</button><button class="btn" data-blur="0">Gefüllt</button><button class="btn" data-blur="1">Schraffiert/Umriss</button></div>
     </details>
     <label class="toggle" style="display:flex;gap:10px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px"><input type="checkbox" id="recKeep" checked style="width:22px;height:22px;accent-color:var(--acc)"> Bild als Vorlage unter dem Grundriss behalten</label>
-    <div class="row"><button class="btn" id="recAdd">Zum Plan hinzufügen</button><button class="btn pri" id="recOk">Grundriss ersetzen</button></div>
   </div>
+  <div id="recFoot"><button class="btn" id="recAdd">Hinzufügen</button><button class="btn pri" id="recOk">Grundriss übernehmen</button></div>
 </div>
 
 <div id="dlg"><div>
