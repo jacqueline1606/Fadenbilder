@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Fadenbilder</string>
-    <color name="icon_bg">#F5F2EC</color>
+    <string name="app_name">Raumwerk</string>
+    <color name="icon_bg">#F4F2EE</color>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/icon_bg</item>
-        <item name="android:statusBarColor">#F5F2EC</item>
+        <item name="android:statusBarColor">#FFFDFA</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFFDF9</item>
+        <item name="android:navigationBarColor">#FFFDFA</item>
     </style>
 </resources>

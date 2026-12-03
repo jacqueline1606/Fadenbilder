@@ -33,46 +33,43 @@ jobs:
           BASE=$(tr -d '[:space:]' < version.txt)
           echo "name=${BASE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      - name: KI-Modell für Hintergrund-Entfernung laden
-        continue-on-error: true
-        run: |
-          set -e
-          V=app/src/main/assets/vendor
-          mkdir -p "$V/wasm"
-          TGZ=$(npm pack @mediapipe/tasks-vision@0.10.14 --silent | tail -1)
-          tar xzf "$TGZ"
-          cp package/vision_bundle.mjs "$V/vision_bundle.js"
-          cp package/wasm/vision_wasm_internal.js package/wasm/vision_wasm_internal.wasm "$V/wasm/"
-          curl -fsSL -o "$V/selfie_segmenter.tflite" https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
-          ls -la "$V" "$V/wasm"
-
-      - name: Signaturschlüssel aus Secrets (optional)
+      - name: Signaturschlüssel aus Secrets
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "HAS_KEY=false" >> "$GITHUB_ENV"
+            echo "::warning::Secrets KEYSTORE_B64/KEYSTORE_PASSWORD fehlen – es wird nur ein Test-Build ohne Release erstellt."
+            exit 0
           fi
+          echo "HAS_KEY=true" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: APK bauen
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "Fadenbilder-${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Raumwerk-${{ steps.ver.outputs.name }}.apk"
 
       - name: Release erstellen
+        if: env.HAS_KEY == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.name }}
-          name: Fadenbilder ${{ steps.ver.outputs.name }}
+          name: Raumwerk ${{ steps.ver.outputs.name }}
           body: |
             ${{ github.event.head_commit.message }}
 
-            APK herunterladen und auf dem Handy öffnen. Updates installieren sich über die vorhandene App, Projekte bleiben erhalten.
-          files: Fadenbilder-${{ steps.ver.outputs.name }}.apk
+            APK herunterladen und auf dem Handy öffnen. Updates installieren sich über die vorhandene App – dein Grundriss und deine Möbel bleiben erhalten.
+          files: Raumwerk-${{ steps.ver.outputs.name }}.apk
           make_latest: true
+
+      - name: Hinweis bei fehlendem Schlüssel
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::error::APK gebaut, aber kein Release: Secrets KEYSTORE_B64 und KEYSTORE_PASSWORD eintragen und den Workflow erneut starten."
+          exit 1

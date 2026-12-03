@@ -7,22 +7,19 @@ def baseVersion = rootProject.file('version.txt').text.trim()
 def buildNumber = (System.getenv('BUILD_NUMBER') ?: '1') as Integer
 
 android {
-    namespace 'de.jacqueline1606.fadenbilder'
+    namespace 'de.jacqueline1606.raumwerk'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'de.jacqueline1606.fadenbilder'
+        applicationId 'de.jacqueline1606.raumwerk'
         minSdk 26
         targetSdk 34
         versionCode buildNumber
         versionName "${baseVersion}.${buildNumber}"
     }
 
-    // Signatur: GitHub-Secrets (falls gesetzt), sonst der Schlüssel im privaten Repo (signing/).
-    // Immer derselbe Schlüssel -> Updates lassen sich über die installierte App installieren.
-    def repoProps = new Properties()
-    def propsFile = rootProject.file('signing/keystore.properties')
-    if (propsFile.exists()) propsFile.withInputStream { repoProps.load(it) }
+    // Signatur nur über GitHub-Secrets (KEYSTORE_B64 -> Datei, KEYSTORE_PASSWORD).
+    // Immer derselbe Schlüssel -> Updates installieren sich über die vorhandene App.
     def envKs = System.getenv('KEYSTORE_FILE')
 
     signingConfigs {
@@ -30,13 +27,8 @@ android {
             if (envKs) {
                 storeFile file(envKs)
                 storePassword System.getenv('KEYSTORE_PASSWORD')
-                keyAlias System.getenv('KEY_ALIAS')
-                keyPassword System.getenv('KEY_PASSWORD')
-            } else {
-                storeFile rootProject.file('signing/release.keystore')
-                storePassword repoProps.getProperty('storePassword')
-                keyAlias repoProps.getProperty('keyAlias')
-                keyPassword repoProps.getProperty('keyPassword')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'raumwerk'
+                keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD')
             }
         }
     }
@@ -44,7 +36,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
+            signingConfig envKs ? signingConfigs.release : signingConfigs.debug
         }
     }
 
