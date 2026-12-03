@@ -49,6 +49,7 @@ jobs:
           printf %s "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.keystore" || { echo "::error::KEYSTORE_B64 ist kein gültiger Wert (Länge $(printf %s "$KEYSTORE_B64" | tr -d '[:space:]' | wc -c), erwartet 1464)."; exit 1; }
           if ! keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storetype PKCS12 -storepass "$PW" >/dev/null 2>&1; then
             echo "::error::Schlüssel passt nicht zum Passwort. Länge Passwort: ${#PW} (erwartet 24), Länge KEYSTORE_B64: $(printf %s "$KEYSTORE_B64" | tr -d '[:space:]' | wc -c) (erwartet 1464)."
+            echo "Prüfsummen: Schlüssel $(sha256sum "$RUNNER_TEMP/release.keystore" | cut -c1-8), Passwort $(printf %s "$PW" | sha256sum | cut -c1-8)"
             exit 1
           fi
           echo "::add-mask::$PW"
