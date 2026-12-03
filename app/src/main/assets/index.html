@@ -156,7 +156,7 @@ input[type=number],input[type=text],input[type=search]{width:100%;font:inherit;f
 
 <script>
 {
-const REPO = 'jacqueline1606/Raumwerk';
+const REPOS = ['jacqueline1606/Raumwerk', 'jacqueline1606/Fadenbilder']; let REPO = REPOS[0]; // alter Name bis zur Umbenennung
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const A = window.Android || null;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -963,7 +963,10 @@ const verCode = A && A.getVersionCode ? +A.getVersionCode() : 0, verName = A && 
 $('#verTxt').textContent = 'Raumwerk ' + verName + (verCode ? ' (Build ' + verCode + ')' : '') + '. Neue Versionen erscheinen auf GitHub.';
 async function checkUpdate(manual) {
   try {
-    const j = JSON.parse(await netGet(`https://api.github.com/repos/${REPO}/releases/latest`, false)), m = String(j.tag_name || '').match(/(\d+)$/), v = m ? +m[1] : 0;
+    let j = null;
+    for (const r of REPOS) { try { j = JSON.parse(await netGet(`https://api.github.com/repos/${r}/releases/latest`, false)); if (j && j.tag_name) { REPO = r; break; } } catch (e) { j = null; } }
+    if (!j || !j.tag_name) throw new Error('kein Release');
+    const m = String(j.tag_name || '').match(/(\d+)$/), v = m ? +m[1] : 0;
     const apk = (j.assets || []).find(a => /\.apk$/.test(a.name)), url = apk ? apk.browser_download_url : j.html_url;
     if (v > verCode && A) { $('#bannerTxt').textContent = 'Raumwerk ' + String(j.tag_name).replace(/^v/, '') + ' ist da'; $('#banner').style.display = 'flex'; $('#bannerBtn').onclick = () => { openUrl(url); $('#banner').style.display = 'none'; }; }
     else if (manual) toast('Du hast die neueste Version');
